@@ -124,6 +124,7 @@ public:
 
 int MealBatch::nextBatchID = 1001;
 
+// Parse an integer without accepting extra characters
 bool parseInteger(const string& text, int& value) {
     istringstream input(text);
     char extra;
@@ -139,6 +140,7 @@ bool parseInteger(const string& text, int& value) {
     return true;
 }
 
+// Read non-empty text
 string readNonEmptyText(const string& prompt) {
     string value;
 
@@ -157,6 +159,7 @@ string readNonEmptyText(const string& prompt) {
     }
 }
 
+// Validate delivery date format
 bool isValidDateFormat(const string& date) {
     if (date.size() != 10 || date[2] != '-' || date[5] != '-') {
         return false;
@@ -182,6 +185,7 @@ bool isValidDateFormat(const string& date) {
            month >= 1 && month <= 12 && year >= 1;
 }
 
+// Read delivery date
 string readDeliveryDate() {
     while (true) {
         string date = readNonEmptyText(
@@ -195,6 +199,7 @@ string readDeliveryDate() {
     }
 }
 
+// Read a non-negative integer
 int readNonNegativeInteger(const string& prompt) {
     string input;
     int value;
@@ -214,6 +219,7 @@ int readNonNegativeInteger(const string& prompt) {
     }
 }
 
+// Display menu and read choice
 int readMenuChoice() {
     string input;
     int choice;
@@ -239,6 +245,7 @@ int readMenuChoice() {
     }
 }
 
+// Search for a batch using its ID
 MealBatch* findByID(MealBatch records[], int count, int id) {
     for (int i = 0; i < count; ++i) {
         if (records[i].getBatchID() == id) {
@@ -249,6 +256,30 @@ MealBatch* findByID(MealBatch records[], int count, int id) {
     return nullptr;
 }
 
+// Save one meal batch to the binary file
+bool saveBatchToFile(const MealBatch& batch) {
+    fstream file(FILE_NAME, ios::out | ios::binary | ios::app);
+
+    if (!file) {
+        cout << "Error opening binary file for saving.\n";
+        return false;
+    }
+
+    MealBatchRecord record = batch.toFileRecord();
+
+    file.write(reinterpret_cast<const char*>(&record),
+               sizeof(record));
+
+    if (!file) {
+        cout << "Error writing record to binary file.\n";
+        return false;
+    }
+
+    file.close();
+    return true;
+}
+
+// Create a new meal batch
 void createRecord(MealBatch records[], int& count) {
     if (count >= MAX_RECORDS) {
         cout << "Record storage is full. No new record was added.\n";
@@ -257,6 +288,11 @@ void createRecord(MealBatch records[], int& count) {
 
     string school = readNonEmptyText("Enter school name: ");
     if (!cin) return;
+
+    if (school.size() >= 100) {
+        cout << "School name must be fewer than 100 characters.\n";
+        return;
+    }
 
     string date = readDeliveryDate();
     if (!cin) return;
@@ -279,6 +315,12 @@ void createRecord(MealBatch records[], int& count) {
         return;
     }
 
+    // Save to binary file before adding to array
+    if (!saveBatchToFile(candidate)) {
+        cout << "Record was not added.\n";
+        return;
+    }
+
     records[count] = candidate;
     ++count;
 
@@ -286,6 +328,7 @@ void createRecord(MealBatch records[], int& count) {
          << candidate.getBatchID() << "\n";
 }
 
+// View all records
 void viewAllRecords(MealBatch records[], int count) {
     if (count == 0) {
         cout << "No records are available yet.\n";
@@ -300,6 +343,7 @@ void viewAllRecords(MealBatch records[], int count) {
     }
 }
 
+// Search for a record
 void searchRecord(MealBatch records[], int count) {
     if (count == 0) {
         cout << "No records are available to search.\n";
@@ -328,6 +372,7 @@ void searchRecord(MealBatch records[], int count) {
     }
 }
 
+// Print summary report
 void printSummary(const MealBatch records[], int count) {
     int totalSent = 0;
     int totalServed = 0;
@@ -346,6 +391,7 @@ void printSummary(const MealBatch records[], int count) {
          << "\nTotal shortfall   : " << totalShortfall << " meal(s)\n";
 }
 
+// Main function
 int main() {
     MealBatch records[MAX_RECORDS];
     int recordCount = 0;
