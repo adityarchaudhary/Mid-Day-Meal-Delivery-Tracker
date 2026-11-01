@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <string>
 #include <sstream>
@@ -105,6 +104,12 @@ public:
     // Restore the next Batch ID after loading saved records
     static void setNextBatchID(int id) {
         nextBatchID = id;
+    }
+
+    // Update meal quantities in the object
+    void updateMealQuantities(int sent, int served) {
+        mealsSent = sent;
+        mealsServed = served;
     }
 
     // Inline getters
@@ -236,6 +241,7 @@ int readMenuChoice() {
              << "3. Search by Batch ID\n"
              << "4. Summary report\n"
              << "5. Read record from binary file\n"
+             << "6. Update meal batch\n"
              << "0. Exit\n"
              << "Enter choice: ";
 
@@ -243,11 +249,11 @@ int readMenuChoice() {
             return 0;
         }
 
-        if (parseInteger(input, choice) && choice >= 0 && choice <= 5) {
+        if (parseInteger(input, choice) && choice >= 0 && choice <= 6) {
             return choice;
         }
 
-        cout << "Invalid menu choice. Enter a number from 0 to 5.\n";
+        cout << "Invalid menu choice. Enter a number from 0 to 6.\n";
     }
 }
 
@@ -365,6 +371,63 @@ bool readBatchFromFile(int id) {
     file.close();
     cout << "Batch ID not found in binary file.\n";
     return false;
+}
+
+// Update an existing record in the binary file using seekp()
+bool updateBatchInFile(MealBatch records[], int count, int id,
+                       int newSent, int newServed) {
+    if (newServed > newSent) {
+        cout << "Meals served cannot exceed meals sent.\n";
+        return false;
+    }
+
+    fstream file(FILE_NAME, ios::in | ios::out | ios::binary);
+
+    if (!file) {
+        cout << "Unable to open binary file for updating.\n";
+        return false;
+    }
+
+    MealBatchRecord record;
+    int index = 0;
+    bool found = false;
+
+    while (file.read(reinterpret_cast<char*>(&record),
+                     sizeof(record))) {
+        if (record.batchID == id) {
+            record.mealsSent = newSent;
+            record.mealsServed = newServed;
+
+            file.clear();
+            file.seekp(
+                static_cast<streamoff>(index) *
+                sizeof(MealBatchRecord), ios::beg);
+
+            file.write(reinterpret_cast<const char*>(&record),
+                       sizeof(record));
+
+            found = static_cast<bool>(file);
+            break;
+        }
+
+        ++index;
+    }
+
+    file.close();
+
+    if (!found) {
+        cout << "Batch ID not found or update failed.\n";
+        return false;
+    }
+
+    MealBatch* batch = findByID(records, count, id);
+
+    if (batch != nullptr) {
+        batch->updateMealQuantities(newSent, newServed);
+    }
+
+    cout << "Meal batch updated successfully.\n";
+    return true;
 }
 
 // Create a new meal batch
@@ -517,6 +580,24 @@ int main() {
                 if (id > 0) {
                     readBatchFromFile(id);
                 }
+                break;
+            }
+
+            case 6: {
+                int id = readNonNegativeInteger(
+                    "Enter Batch ID to update: ");
+                if (!cin || id <= 0) break;
+
+                int sent = readNonNegativeInteger(
+                    "Enter new meals sent: ");
+                if (!cin || sent < 0) break;
+
+                int served = readNonNegativeInteger(
+                    "Enter new meals served: ");
+                if (!cin || served < 0) break;
+
+                updateBatchInFile(
+                    records, recordCount, id, sent, served);
                 break;
             }
 
