@@ -102,6 +102,11 @@ public:
         );
     }
 
+    // Restore the next Batch ID after loading saved records
+    static void setNextBatchID(int id) {
+        nextBatchID = id;
+    }
+
     // Inline getters
     inline int getBatchID() const { return batchID; }
     inline string getSchoolName() const { return schoolName; }
@@ -279,6 +284,50 @@ bool saveBatchToFile(const MealBatch& batch) {
     return true;
 }
 
+// Load saved meal batches from the binary file
+void loadBatchesFromFile(MealBatch records[], int& count) {
+    fstream file(FILE_NAME, ios::in | ios::binary);
+
+    if (!file) {
+        cout << "No previous records found. Starting fresh.\n";
+        return;
+    }
+
+    MealBatchRecord record;
+    int highestID = 1000;
+
+    while (file.read(reinterpret_cast<char*>(&record),
+                     sizeof(record))) {
+
+        if (count >= MAX_RECORDS) {
+            cout << "Maximum record limit reached.\n";
+            break;
+        }
+
+        if (record.batchID <= 0 ||
+            record.schoolName[0] == '\0' ||
+            record.mealsSent < 0 ||
+            record.mealsServed < 0 ||
+            record.mealsServed > record.mealsSent) {
+            cout << "Invalid record found. Skipping it.\n";
+            continue;
+        }
+
+        records[count] = MealBatch::fromFileRecord(record);
+        ++count;
+
+        if (record.batchID > highestID) {
+            highestID = record.batchID;
+        }
+    }
+
+    file.close();
+
+    MealBatch::setNextBatchID(highestID + 1);
+
+    cout << count << " record(s) loaded successfully.\n";
+}
+
 // Create a new meal batch
 void createRecord(MealBatch records[], int& count) {
     if (count >= MAX_RECORDS) {
@@ -315,7 +364,6 @@ void createRecord(MealBatch records[], int& count) {
         return;
     }
 
-    // Save to binary file before adding to array
     if (!saveBatchToFile(candidate)) {
         cout << "Record was not added.\n";
         return;
@@ -395,6 +443,9 @@ void printSummary(const MealBatch records[], int count) {
 int main() {
     MealBatch records[MAX_RECORDS];
     int recordCount = 0;
+
+    // Load saved records when the program starts
+    loadBatchesFromFile(records, recordCount);
 
     while (true) {
         int choice = readMenuChoice();
