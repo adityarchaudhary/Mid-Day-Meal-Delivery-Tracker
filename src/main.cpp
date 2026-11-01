@@ -17,17 +17,40 @@ private:
     static int nextBatchID;
 
 public:
-    MealBatch()
-        : batchID(0), schoolName(""), mealsSent(0), mealsServed(0), deliveryDate("") {}
 
-    MealBatch(const string& school, int sent, int served, const string& date)
-        : batchID(nextBatchID++), schoolName(""), mealsSent(0), mealsServed(0), deliveryDate("") {
-        // 'this' refers to the current object.
-        this->schoolName = school;
-        this->mealsSent = sent;
-        this->mealsServed = served;
-        this->deliveryDate = date;
+    // Default constructor
+    MealBatch()
+        : batchID(0),
+          schoolName(""),
+          mealsSent(0),
+          mealsServed(0),
+          deliveryDate("") {
     }
+
+    // Parameterized constructor
+    MealBatch(const string& school, int sent,
+              int served, const string& date)
+        : batchID(nextBatchID++),
+          schoolName(school),
+          mealsSent(sent),
+          mealsServed(served),
+          deliveryDate(date) {
+    }
+
+    // Copy constructor
+    MealBatch(const MealBatch& other)
+        : batchID(other.batchID),
+          schoolName(other.schoolName),
+          mealsSent(other.mealsSent),
+          mealsServed(other.mealsServed),
+          deliveryDate(other.deliveryDate) {
+    }
+
+    // Destructor
+    ~MealBatch() {
+        // No dynamic memory is allocated in this class.
+    }
+
 
     // Inline getters: these short functions are defined inside the class.
     inline int getBatchID() const { return batchID; }
