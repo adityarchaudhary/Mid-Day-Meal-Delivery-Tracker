@@ -235,6 +235,7 @@ int readMenuChoice() {
              << "2. View all records\n"
              << "3. Search by Batch ID\n"
              << "4. Summary report\n"
+             << "5. Read record from binary file\n"
              << "0. Exit\n"
              << "Enter choice: ";
 
@@ -242,15 +243,15 @@ int readMenuChoice() {
             return 0;
         }
 
-        if (parseInteger(input, choice) && choice >= 0 && choice <= 4) {
+        if (parseInteger(input, choice) && choice >= 0 && choice <= 5) {
             return choice;
         }
 
-        cout << "Invalid menu choice. Enter a number from 0 to 4.\n";
+        cout << "Invalid menu choice. Enter a number from 0 to 5.\n";
     }
 }
 
-// Search for a batch using its ID
+// Search for a batch using its ID in the array
 MealBatch* findByID(MealBatch records[], int count, int id) {
     for (int i = 0; i < count; ++i) {
         if (records[i].getBatchID() == id) {
@@ -328,6 +329,44 @@ void loadBatchesFromFile(MealBatch records[], int& count) {
     cout << count << " record(s) loaded successfully.\n";
 }
 
+// Read a specific meal batch using random access
+bool readBatchFromFile(int id) {
+    fstream file(FILE_NAME, ios::in | ios::binary);
+
+    if (!file) {
+        cout << "Unable to open binary file.\n";
+        return false;
+    }
+
+    MealBatchRecord record;
+    int index = 0;
+
+    while (true) {
+        file.seekg(index * sizeof(MealBatchRecord), ios::beg);
+
+        if (!file.read(reinterpret_cast<char*>(&record),
+                       sizeof(record))) {
+            break;
+        }
+
+        if (record.batchID == id) {
+            MealBatch batch = MealBatch::fromFileRecord(record);
+
+            cout << "\nRecord found in binary file:\n";
+            batch.display();
+
+            file.close();
+            return true;
+        }
+
+        ++index;
+    }
+
+    file.close();
+    cout << "Batch ID not found in binary file.\n";
+    return false;
+}
+
 // Create a new meal batch
 void createRecord(MealBatch records[], int& count) {
     if (count >= MAX_RECORDS) {
@@ -391,7 +430,7 @@ void viewAllRecords(MealBatch records[], int count) {
     }
 }
 
-// Search for a record
+// Search for a record in the array
 void searchRecord(MealBatch records[], int count) {
     if (count == 0) {
         cout << "No records are available to search.\n";
@@ -444,7 +483,6 @@ int main() {
     MealBatch records[MAX_RECORDS];
     int recordCount = 0;
 
-    // Load saved records when the program starts
     loadBatchesFromFile(records, recordCount);
 
     while (true) {
@@ -471,6 +509,16 @@ int main() {
             case 4:
                 printSummary(records, recordCount);
                 break;
+
+            case 5: {
+                int id = readNonNegativeInteger(
+                    "Enter Batch ID to read: ");
+
+                if (id > 0) {
+                    readBatchFromFile(id);
+                }
+                break;
+            }
 
             default:
                 cout << "Unsupported option.\n";
