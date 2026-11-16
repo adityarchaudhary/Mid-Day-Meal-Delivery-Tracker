@@ -1,0 +1,10 @@
+.DS_Store
+*.dat
+*.o
+*.out
+main
+meal_tracker
+src/main
+src/meal_tracker
+tempCodeRunnerFile.cpp
+.~lock.*
