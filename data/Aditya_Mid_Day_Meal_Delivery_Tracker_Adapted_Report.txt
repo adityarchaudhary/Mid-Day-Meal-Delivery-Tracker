@@ -1,0 +1,76 @@
+MID-DAY MEAL DELIVERY TRACKER – PROJECT-ADAPTED REPORT
+Student: Aditya Raj Chaudhary
+Registration Number: 12620994
+Course: CAP455 – Object-Oriented Programming Using C++
+Supervisor: Dr. Balraj Kumar
+University: Lovely Professional University, Phagwara, Punjab
+Academic Session: 2026–2027
+
+IMPORTANT STATUS
+This is an adapted document based on Aditya's uploaded CA4 project report. It is not an official DrillBit report. No AI-detection or similarity scan has been run; scores, matched blocks, submission ID and scan date must come from an actual scan.
+
+ABSTRACT
+The Mid-Day Meal Delivery Tracker is a menu-driven C++ console application developed to maintain records of meal batches delivered to schools. Each batch contains a unique Batch ID, school name, meals sent, meals served and delivery date. The application calculates shortfall as meals sent minus meals served and provides record-management operations.
+
+The project was developed incrementally across CA1 to CA4. Earlier phases established the MealBatch class, generated identifiers, basic record operations, binary-file persistence and an object-oriented class hierarchy. CA4 integrates the application and adds DailyLog<T>, custom exception classes, STL containers, iterators and algorithms.
+
+The current implementation uses dynamically allocated MealBatch objects referenced through vector<MealBatch*> and provides a separate list-based display operation using list<MealBatch*>. The menu supports creation, viewing, searching, summary generation, binary-file reading, updating, deletion, sorting by shortfall, threshold filtering, activity-log display and STL-list display. The report also documents findBest<Iterator, Compare>() and a binary backup option. The project report states that the source compiled with the C++11 command used during preparation and includes screenshots of selected operations; remaining test cases are a test plan and must not be described as executed unless verified.
+
+PROJECT DETAILS
+- Project title: Mid-Day Meal Delivery Tracker – CA4 Project Report
+- Student: Aditya Raj Chaudhary
+- Registration number: 12620994
+- Course: CAP455 – Object-Oriented Programming Using C++
+- Programme: Master of Computer Applications (MCA)
+- Supervisor: Dr. Balraj Kumar
+- University: Lovely Professional University, Phagwara, Punjab
+- Academic session: 2026–2027
+
+PROJECT SCOPE AND FEATURES
+- Maintain up to MAX_RECORDS (100) active batch objects.
+- Support Veg, Nutrition and Festival categories and imported Legacy CA2 records.
+- Provide Create, Read, Update and Delete operations.
+- Read and write fixed-size binary records.
+- Generate totals for batches, meals sent, meals served and shortfall.
+- Sort records by shortfall and filter by a user-entered threshold.
+- Display an activity log and a separate STL list view.
+- Use DailyLog<T>, custom exceptions, vector/list, iterators, find_if(), sort(), count_if() and findBest<Iterator, Compare>().
+- Provide a binary backup option that copies the data file to meal_batches_backup.dat.
+
+DATA DICTIONARY
+batchID: unique positive integer identifier.
+category: Veg, Nutrition, Festival or Legacy CA2.
+schoolName: receiving school name, nonblank, maximum 99 characters.
+mealsSent: non-negative integer.
+mealsServed: non-negative and not greater than mealsSent.
+deliveryDate: DD-MM-YYYY, checked against month lengths and leap years.
+shortfall: mealsSent minus mealsServed.
+
+CLASS HIERARCHY
+MealBatch is the abstract base class. Veg, Nutrition and Festival implement category-specific behaviour. LegacyBatch represents records imported from the older CA2 file format. A virtual destructor supports safe deletion through a base-class pointer.
+
+TEMPLATES, EXCEPTIONS AND STL
+DailyLog<T> stores generic activity entries and is instantiated as DailyLog<string>. findBest<Iterator, Compare>() selects the batch with the greatest shortfall using an iterator range and comparison rule. Custom exceptions include TrackerException, InvalidInputException, DuplicateIDException, RecordNotFoundException and FileOperationException. The project uses vector/list containers, iterators, find_if(), sort() and count_if().
+
+FILE HANDLING
+The binary storage layer uses fixed-size MealBatchRecord structures. Existing CA2 records can be imported as LegacyBatch objects when the newer data file is absent. updateFile() uses seekp() to update a fixed-size record directly. rewriteFile() writes the active collection to a temporary file and attempts to replace the original for deletion and sorting. The backup option copies the current binary data file to meal_batches_backup.dat and checks file operations.
+
+BUILD AND SCREENSHOT EVIDENCE
+The uploaded project report states that the source was compiled with:
+g++ -x c++ -std=c++11 -Wall -Wextra -pedantic "Pasted text(20261129-205509).txt" -o meal_tracker
+It reports exit code 0 and no compiler diagnostics.
+The supplied screenshots demonstrate:
+1. Imported CA2 and vegetarian batch records, field values and shortfall output.
+2. Menu options 1–13 and Exit option 0.
+3. STL list display.
+4. Rejection of invalid menu choice 99.
+Additional test cases are a test plan; run them and record actual results before marking them passed.
+
+LIMITATIONS
+The program uses a console interface, has a maximum of 100 active records, keeps the activity log in memory only, and uses a binary record layout that depends on structure representation and platform/compiler assumptions. updateFile() writes the selected record directly in the original binary file, so a partial write failure may affect that record.
+
+FUTURE SCOPE
+Database integration, GUI, authentication and roles, persistent audit log, stronger backup and restore, safer file updates, and expanded automated unit and integration testing.
+
+AI / SIMILARITY STATUS
+No AI-detection percentage, similarity percentage, block counts, matched sources, submission ID or scan date is provided because no scan was performed. Attach the genuine scan output from the authorised detection service.

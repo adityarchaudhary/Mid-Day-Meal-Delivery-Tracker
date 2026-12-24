@@ -1,47 +1,116 @@
-# Mid-Day Meal Delivery Tracker — CAP455 CA1
+# Mid-Day Meal Delivery Tracker
 
-A console-based C++ project for recording mid-day meal delivery batches. This CA1 increment supports in-memory Create and Read operations, automatic Batch IDs, input validation, duplicate-key checking, shortfall calculation, and a summary report.
+A menu-driven C++ application for maintaining school mid-day meal batch records. It records the number of meals sent and served, calculates the shortfall, and supports searching, updating, deleting, sorting, filtering, and viewing batch summaries.
 
-## Requirements
-- A standard C++ compiler (for example, `g++` with C++11 or later)
-- Git (for version control)
+## Project overview
 
-## Build
-From the repository root:
+The project was developed incrementally across CA1–CA4 for the C++ object-oriented programming minor project. The current implementation is a console-based C++ program and uses file handling to retain batch records between runs.
+
+## Features
+
+- Create and view meal batch records.
+- Search for a batch using its Batch ID.
+- Update and delete existing records.
+- Display a summary of stored batches.
+- Read a particular batch from the binary data file.
+- Sort records by meal shortfall.
+- Filter records whose shortfall is greater than a chosen value.
+- Display an activity log during the current program run.
+- Display records using an STL `list`.
+- Validate school name, meal counts, and delivery date (`DD-MM-YYYY`).
+- Store records in a binary file and import older CA2 records when the CA4 data file is not present.
+
+## Technology and concepts
+
+- **Language:** C++
+- **Standard library:** `iostream`, `string`, `fstream`, `vector`, `list`, `algorithm`, `stdexcept` and related headers.
+- **Object-oriented programming:** classes, inheritance, abstract class, pure virtual functions, overriding, runtime polymorphism, constructors and destructors.
+- **Operator overloading:** stream operators (`<<`, `>>`), comparison operators (`==`, `<`), subtraction (`-`) and integer conversion.
+- **Templates:** class template `DailyLog<T>` used as `DailyLog<string>` for activity messages.
+- **STL:** `vector`, `list`, iterators, `find_if()`, `count_if()` and `sort()`.
+- **Exception handling:** custom exception classes with `try`, `throw` and `catch`; validation also rethrows an exception with `throw;`.
+- **File handling:** binary file input/output and temporary-file rewriting for update/delete operations.
+
+## Batch categories
+
+The program defines four categories:
+
+1. `Veg`
+2. `Nutrition`
+3. `Festival`
+4. `Legacy CA2` — used for records imported from the older CA2 file, which did not store a category.
+
+## Project structure
+
+```text
+Mid-Day-Meal-Delivery-Tracker/
+├── data/                 # Optional project data or sample data
+├── docs/                 # Project reports and documentation
+├── src/
+│   └── main.cpp          # Main C++ source file
+├── tests/                # Test material (if maintained)
+├── .gitignore
+└── README.md
+```
+
+The program uses `meal_batches_ca3.dat` as its current binary data file and can import `meal_batches.dat` as the older CA2 data file. These files may be created at runtime in the program's working directory.
+
+## Build and run
+
+A C++ compiler supporting the language features used by the source code is required. From the repository root, compile the source file:
 
 ```bash
 g++ -std=c++11 -Wall -Wextra -pedantic src/main.cpp -o meal_tracker
 ```
 
-## Run
-macOS/Linux:
+Run on macOS or Linux:
 
 ```bash
 ./meal_tracker
 ```
 
-Windows (MinGW):
+Run on Windows (MinGW):
 
 ```bash
+g++ -std=c++11 -Wall -Wextra -pedantic src/main.cpp -o meal_tracker.exe
 meal_tracker.exe
 ```
 
-## CA1 features
-- `MealBatch` entity class
-- Static counter for generated Batch IDs
-- Inline getter functions
-- Friend summary function
-- Array of objects and pointer-to-object search
-- `std::string` and explicit `this` pointer usage
-- Create, view all, search by ID, summary, and exit
-- Basic input validation and duplicate-key check
-- In-memory only: records are lost when the program exits
+If your compiler reports that `src/main.cpp` cannot be found, check that the source file is saved at that exact path.
 
-## Repository folders
-- `docs/`: proposal, design diagrams, and phase reports
-- `src/`: source code
-- `data/`: sample data or files added in later phases
-- `tests/`: test plan and recorded test evidence
+## Menu options
 
-## Academic integrity
-This is an individual project. Review, test, and understand all code before submission. Disclose any AI assistance according to faculty instructions and cite sources actually consulted.
+| Option | Operation |
+|---:|---|
+| 1 | Create a meal batch |
+| 2 | View all records |
+| 3 | Search by Batch ID |
+| 4 | Display summary report |
+| 5 | Read a batch from the binary file |
+| 6 | Update a record |
+| 7 | Delete a record |
+| 8 | Sort records by shortfall (lowest first) |
+| 9 | Filter records by shortfall threshold |
+| 10 | Display the activity log |
+| 11 | Display records using an STL list |
+| 0 | Exit |
+
+## Input rules
+
+- School name must not be blank and must be shorter than 100 characters.
+- Meal counts must be non-negative.
+- Meals served cannot exceed meals sent.
+- Delivery date must be a valid date in `DD-MM-YYYY` format.
+- Batch IDs are generated by the application for newly created records.
+
+## Data and repository hygiene
+
+Binary data files and compiled executables are runtime artefacts, not source code. The supplied `.gitignore` excludes common build outputs and the two runtime `.dat` files. If you intentionally want to version sample data, place a clearly identified sample file in `data/` and document that it is safe, non-personal test data.
+
+## Development history
+
+See [`docs/DEVELOPMENT_HISTORY.md`](docs/DEVELOPMENT_HISTORY.md) for the CA1–CA4 progression and [`docs/BUILD_AND_USAGE.md`](docs/BUILD_AND_USAGE.md) for build and operation notes.
+
+## Notes
+
+This repository documents the current source implementation. The activity log is maintained in memory for the current run; it is not described as a persistent audit log. The source currently implements a class template (`DailyLog<T>`); it does not define a separate function template named `findBest`.

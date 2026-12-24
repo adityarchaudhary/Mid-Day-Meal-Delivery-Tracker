@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <string>
 #include <sstream>
@@ -6,11 +5,74 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <vector>
+#include <list>
+#include <algorithm>
+#include <exception>
+#include <stdexcept>
+#include <functional>
+#include <cstdio>
 using namespace std;
 
 const int MAX_RECORDS = 100;
 const string FILE_NAME = "meal_batches_ca3.dat";
 const string CA2_FILE = "meal_batches.dat";
+
+// CA4: Custom exception types for meaningful error handling.
+class TrackerException : public runtime_error {
+public:
+    explicit TrackerException(const string& message) : runtime_error(message) {}
+};
+class InvalidInputException : public TrackerException {
+public:
+    explicit InvalidInputException(const string& message) : TrackerException(message) {}
+};
+class DuplicateIDException : public TrackerException {
+public:
+    explicit DuplicateIDException(const string& message) : TrackerException(message) {}
+};
+class RecordNotFoundException : public TrackerException {
+public:
+    explicit RecordNotFoundException(const string& message) : TrackerException(message) {}
+};
+class FileOperationException : public TrackerException {
+public:
+    explicit FileOperationException(const string& message) : TrackerException(message) {}
+};
+
+// CA4: Generic template used to maintain a simple activity/audit log.
+template <typename T>
+class DailyLog {
+private:
+    vector<T> entries;
+public:
+    void addEntry(const T& entry) { entries.push_back(entry); }
+    size_t size() const { return entries.size(); }
+    bool empty() const { return entries.empty(); }
+    typename vector<T>::const_iterator begin() const { return entries.begin(); }
+    typename vector<T>::const_iterator end() const { return entries.end(); }
+    void display(const string& heading) const {
+        cout << "\n===== " << heading << " =====\n";
+        if (entries.empty()) { cout << "No activity recorded.\n"; return; }
+        for (typename vector<T>::const_iterator it = entries.begin(); it != entries.end(); ++it)
+            cout << *it << '\n';
+    }
+};
+
+bool isValidDate(const string& d);
+
+DailyLog<string> activityLog;
+
+void validateMealData(const string& school,int sent,int served,const string& date) {
+    try {
+        if (school.empty() || school.size()>=100 || sent<0 || served<0 || served>sent || !isValidDate(date))
+            throw InvalidInputException("Invalid batch details. Check school name, meal counts and date.");
+    }
+    catch (const InvalidInputException&) {
+        cerr << "Validation failed; passing the error to the caller.\n";
+        throw; // CA4: re-throw the original exception.
+    }
+}
 
 struct LegacyRecord {
     int batchID;
@@ -28,15 +90,27 @@ struct MealBatchRecord {
 
 bool isValidDate(const string& d) {
     if (d.size()!=10 || d[2]!='-' || d[5]!='-') return false;
-    for (int i=0;i<10;i++)
-        if (i!=2 && i!=5 && (d[i]<'0' || d[i]>'9')) return false;
 
-    int day=(d[0]-'0')*10+d[1]-'0';
-    int month=(d[3]-'0')*10+d[4]-'0';
+    for (int i=0; i<10; i++) {
+        if (i!=2 && i!=5 && (d[i]<'0' || d[i]>'9'))
+            return false;
+    }
+
+    int day=(d[0]-'0')*10+(d[1]-'0');
+    int month=(d[3]-'0')*10+(d[4]-'0');
     int year=(d[6]-'0')*1000+(d[7]-'0')*100+
-             (d[8]-'0')*10+d[9]-'0';
+             (d[8]-'0')*10+(d[9]-'0');
 
-    return day>=1 && day<=31 && month>=1 && month<=12 && year>0;
+    if (year<=0 || month<1 || month>12) return false;
+
+    int daysInMonth[] = {
+        31,28,31,30,31,30,31,31,30,31,30,31
+    };
+
+    bool leapYear=(year%400==0) || (year%4==0 && year%100!=0);
+    if (leapYear) daysInMonth[1]=29;
+
+    return day>=1 && day<=daysInMonth[month-1];
 }
 
 class MealBatch {
@@ -160,7 +234,7 @@ public:
 
     virtual ~MealBatch() {}
 
-    friend void printSummary(MealBatch* records[],int count);
+    friend void printSummary(const vector<MealBatch*>& records);
 };
 
 int MealBatch::nextBatchID=1001;
@@ -293,12 +367,16 @@ int readMenu() {
              << "5. Read from binary file\n"
              << "6. Update batch\n"
              << "7. Delete batch\n"
+             << "8. Sort batches by shortfall\n"
+             << "9. Show batches above a shortfall\n"
+             << "10. Show activity log\n"
+             << "11. Display records using STL list\n"
              << "0. Exit\n"
              << "Enter choice: ";
 
         if (!getline(cin,s)) return 0;
 
-        if (parseInteger(s,n) && n>=0 && n<=7)
+        if (parseInteger(s,n) && n>=0 && n<=11)
             return n;
 
         cout << "Invalid choice.\n";
@@ -322,11 +400,10 @@ MealBatch* createNewObject(int category) {
     return nullptr;
 }
 
-MealBatch* findByID(MealBatch* records[],int count,int id) {
-    for (int i=0;i<count;i++)
-        if (records[i] && records[i]->getBatchID()==id)
-            return records[i];
-    return nullptr;
+MealBatch* findByID(const vector<MealBatch*>& records,int id) {
+    vector<MealBatch*>::const_iterator it = find_if(records.begin(), records.end(),
+        [id](const MealBatch* p) { return p && p->getBatchID()==id; });
+    return it == records.end() ? nullptr : *it;
 }
 
 // Convert object to binary record
@@ -356,38 +433,60 @@ MealBatch* fromFileRecord(const MealBatchRecord& r) {
 }
 
 bool saveBatch(const MealBatch& b) {
-    ofstream file(FILE_NAME,ios::binary|ios::app);
-    if (!file) {
-        cout << "Unable to open file for saving.\n";
-        return false;
-    }
+    ofstream file(FILE_NAME, ios::binary | ios::app);
 
-    MealBatchRecord r=toFileRecord(&b);
-    file.write(reinterpret_cast<char*>(&r),sizeof(r));
-    return static_cast<bool>(file);
+    if (!file)
+        throw FileOperationException("File opening failed.");
+
+    MealBatchRecord r = toFileRecord(&b);
+    file.write(reinterpret_cast<const char*>(&r), sizeof(r));
+
+    if (!file)
+        throw FileOperationException("File writing failed.");
+
+file.close();
+
+if (!file)
+    throw FileOperationException("File closing failed.");
+
+return true;
 }
+void rewriteFile(const vector<MealBatch*>& records) {
+    const string TEMP_FILE=FILE_NAME+".tmp";
 
-void rewriteFile(MealBatch* records[],int count) {
-    ofstream file(FILE_NAME,ios::binary|ios::trunc);
+    {
+        ofstream file(TEMP_FILE,ios::binary|ios::trunc);
+        if (!file)
+            throw FileOperationException("Unable to create temporary file.");
 
-    if (!file) {
-        cout << "Unable to rewrite binary file.\n";
-        return;
+        for (vector<MealBatch*>::const_iterator it=records.begin();
+             it!=records.end(); ++it) {
+            MealBatchRecord r=toFileRecord(*it);
+            file.write(reinterpret_cast<const char*>(&r),sizeof(r));
+
+            if (!file) {
+                file.close();
+                remove(TEMP_FILE.c_str());
+                throw FileOperationException("File writing error while rewriting records.");
+            }
+        }
+
+        file.close();
+        if (!file) {
+            remove(TEMP_FILE.c_str());
+            throw FileOperationException("Error closing temporary file.");
+        }
     }
 
-    for (int i=0;i<count;i++) {
-        MealBatchRecord r=toFileRecord(records[i]);
-        file.write(reinterpret_cast<char*>(&r),sizeof(r));
-
-        if (!file) {
-            cout << "File writing error.\n";
-            return;
-        }
+    // Replace the original only after the temporary file is complete.
+    if (rename(TEMP_FILE.c_str(),FILE_NAME.c_str())!=0) {
+        remove(TEMP_FILE.c_str());
+        throw FileOperationException("Unable to replace the original data file.");
     }
 }
 
 // Load CA3 records
-void loadRecords(MealBatch* records[],int& count) {
+void loadRecords(vector<MealBatch*>& records) {
     ifstream file(FILE_NAME,ios::binary);
     if (!file) return;
 
@@ -395,26 +494,26 @@ void loadRecords(MealBatch* records[],int& count) {
     int highest=1000;
 
     while (file.read(reinterpret_cast<char*>(&r),sizeof(r))) {
-        if (count>=MAX_RECORDS) break;
+        if (records.size()>=MAX_RECORDS) break;
 
         MealBatch* p=fromFileRecord(r);
         if (!p) continue;
 
-        if (findByID(records,count,p->getBatchID())) {
+        if (findByID(records,p->getBatchID())) {
             delete p;
             continue;
         }
 
-        records[count++]=p;
+        records.push_back(p);
         if (r.batchID>highest) highest=r.batchID;
     }
 
     MealBatch::setNextBatchID(highest+1);
-    cout << count << " CA3 record(s) loaded.\n";
+    cout << records.size() << " CA3 record(s) loaded.\n";
 }
 
 // Import the original CA2 file without modifying it
-void migrateCA2(MealBatch* records[],int& count) {
+void migrateCA2(vector<MealBatch*>& records) {
     ifstream file(CA2_FILE,ios::binary);
 
     if (!file) {
@@ -428,7 +527,7 @@ void migrateCA2(MealBatch* records[],int& count) {
     cout << "Importing previous CA2 records...\n";
 
     while (file.read(reinterpret_cast<char*>(&old),sizeof(old))) {
-        if (count>=MAX_RECORDS) break;
+        if (records.size()>=MAX_RECORDS) break;
 
         if (old.batchID<=0 || old.schoolName[0]=='\0' ||
             old.mealsSent<0 || old.mealsServed<0 ||
@@ -436,21 +535,21 @@ void migrateCA2(MealBatch* records[],int& count) {
             !isValidDate(old.deliveryDate))
             continue;
 
-        if (findByID(records,count,old.batchID)) continue;
+        if (findByID(records,old.batchID)) continue;
 
-        records[count++]=new LegacyBatch(
+        records.push_back(new LegacyBatch(
             old.batchID,old.schoolName,old.mealsSent,
             old.mealsServed,old.deliveryDate
-        );
+        ));
 
         if (old.batchID>highest) highest=old.batchID;
     }
 
     MealBatch::setNextBatchID(highest+1);
 
-    if (count>0) rewriteFile(records,count);
+    if (!records.empty()) rewriteFile(records);
 
-    cout << count << " old record(s) imported.\n";
+    cout << records.size() << " old record(s) imported.\n";
 }
 
 // Random access using seekg()
@@ -487,25 +586,16 @@ bool readFromFile(int id) {
 }
 
 // Random update using seekp()
-bool updateFile(MealBatch* records[],int count,int id,
+bool updateFile(vector<MealBatch*>& records,int id,
                 string school,int sent,int served,string date) {
-    if (served>sent) {
-        cout << "Meals served cannot exceed meals sent.\n";
-        return false;
-    }
+    validateMealData(school,sent,served,date);
 
-    MealBatch* p=findByID(records,count,id);
-    if (!p) {
-        cout << "Batch ID not found.\n";
-        return false;
-    }
+    MealBatch* p=findByID(records,id);
+    if (!p) throw RecordNotFoundException("Batch ID not found for update.");
 
     fstream file(FILE_NAME,ios::in|ios::out|ios::binary);
 
-    if (!file) {
-        cout << "Unable to open file for updating.\n";
-        return false;
-    }
+    if (!file) throw FileOperationException("Unable to open binary file for updating.");
 
     MealBatchRecord r;
     int index=0;
@@ -529,19 +619,17 @@ bool updateFile(MealBatch* records[],int count,int id,
         index++;
     }
 
-    if (!found) {
-        cout << "Update failed.\n";
-        return false;
-    }
+    if (!found) throw FileOperationException("The matching record could not be updated in the file.");
 
     p->updateDetails(school,sent,served,date);
+    activityLog.addEntry("Updated batch ID " + to_string(id));
     cout << "Record updated successfully.\n";
     return true;
 }
 
 // Create a batch
-void createRecord(MealBatch* records[],int& count) {
-    if (count>=MAX_RECORDS) {
+void createRecord(vector<MealBatch*>& records) {
+    if (records.size()>=MAX_RECORDS) {
         cout << "Storage is full.\n";
         return;
     }
@@ -573,76 +661,80 @@ void createRecord(MealBatch* records[],int& count) {
     if (!(cin>>*p)) {
         cin.clear();
         cin.ignore(numeric_limits<streamsize>::max(),'\n');
-        cout << "Invalid details. Batch not created.\n";
         delete p;
-        return;
+        throw InvalidInputException("Invalid details. Batch was not created.");
     }
 
     cin.ignore(numeric_limits<streamsize>::max(),'\n');
 
-    if (findByID(records,count,p->getBatchID())) {
-        cout << "Duplicate Batch ID.\n";
+    if (findByID(records,p->getBatchID())) {
         delete p;
-        return;
+        throw DuplicateIDException("Duplicate Batch ID. Creation cancelled.");
     }
 
-    if (!saveBatch(*p)) {
-        cout << "Saving failed.\n";
+    try {
+        validateMealData(p->getSchoolName(),p->getMealsSent(),p->getMealsServed(),p->getDeliveryDate());
+        saveBatch(*p);
+    }
+    catch (...) {
         delete p;
-        return;
+        throw; // CA4: re-throw after releasing the unowned object.
     }
 
-    records[count++]=p;
+    records.push_back(p);
+    activityLog.addEntry("Created batch ID " + to_string(p->getBatchID()));
     cout << "Batch created. ID: " << p->getBatchID() << '\n';
 }
 
-void viewAll(MealBatch* records[],int count) {
-    if (!count) {
+void viewAll(const vector<MealBatch*>& records) {
+    if (records.empty()) {
         cout << "No records available.\n";
         return;
     }
 
-    for (int i=0;i<count;i++)
-        cout << *records[i] << '\n';
+    for (vector<MealBatch*>::const_iterator it=records.begin(); it!=records.end(); ++it)
+        cout << **it << '\n';
 }
 
-void searchRecord(MealBatch* records[],int count) {
+void searchRecord(const vector<MealBatch*>& records) {
     int id=readNumber("Enter Batch ID: ");
     if (!cin || id<=0) return;
 
-    MealBatch* p=findByID(records,count,id);
+    MealBatch* p=findByID(records,id);
 
     if (p) cout << *p;
-    else cout << "Record not found.\n";
+    else throw RecordNotFoundException("Batch ID not found during search.");
 }
 
-void printSummary(MealBatch* records[],int count) {
+void printSummary(const vector<MealBatch*>& records) {
     int sent=0,served=0,shortfall=0;
 
-    for (int i=0;i<count;i++) {
-        sent+=records[i]->mealsSent;
-        served+=records[i]->mealsServed;
-        shortfall+=static_cast<int>(*records[i]);
+    for (vector<MealBatch*>::const_iterator it=records.begin(); it!=records.end(); ++it) {
+        sent += (*it)->mealsSent;
+    served += (*it)->mealsServed;
+    shortfall += (*it)->getShortfall();
     }
 
+    int batchesWithShortfall = static_cast<int>(count_if(
+        records.begin(), records.end(),
+        [](const MealBatch* p) { return p && p->getShortfall()>0; }));
+
     cout << "\n===== MEAL DELIVERY SUMMARY =====\n"
-         << "Total batches : " << count
-         << "\nMeals sent    : " << sent
-         << "\nMeals served  : " << served
-         << "\nShortfall     : " << shortfall << '\n';
+         << "Total batches          : " << records.size()
+         << "\nMeals sent             : " << sent
+         << "\nMeals served           : " << served
+         << "\nShortfall              : " << shortfall
+         << "\nBatches with shortfall : " << batchesWithShortfall << '\n';
 }
 
 // Update with confirmation
-void updateRecord(MealBatch* records[],int count) {
+void updateRecord(vector<MealBatch*>& records) {
     int id=readNumber("Enter Batch ID to update: ");
     if (!cin || id<=0) return;
 
-    MealBatch* p=findByID(records,count,id);
+    MealBatch* p=findByID(records,id);
 
-    if (!p) {
-        cout << "Record not found.\n";
-        return;
-    }
+    if (!p) throw RecordNotFoundException("Batch ID not found for update.");
 
     cout << "\nCurrent record:\n" << *p;
 
@@ -667,92 +759,143 @@ void updateRecord(MealBatch* records[],int count) {
     int served=readNumber("Enter new meals served: ");
     if (!cin || served<0) return;
 
-    updateFile(records,count,id,school,sent,served,date);
+    validateMealData(school,sent,served,date);
+    updateFile(records,id,school,sent,served,date);
 }
 
 // Delete with confirmation and memory cleanup
-void deleteRecord(MealBatch* records[],int& count) {
+void deleteRecord(vector<MealBatch*>& records) {
     int id=readNumber("Enter Batch ID to delete: ");
     if (!cin || id<=0) return;
 
-    int index=-1;
-
-    for (int i=0;i<count;i++)
-        if (records[i]->getBatchID()==id) {
-            index=i;
-            break;
-        }
-
-    if (index==-1) {
-        cout << "Record not found.\n";
-        return;
+    vector<MealBatch*>::iterator it=find_if(records.begin(),records.end(),
+        [id](MealBatch* p) { return p && p->getBatchID()==id; });
+    if (it==records.end()) {
+        throw RecordNotFoundException("Cannot delete: Batch ID was not found.");
     }
 
-    cout << *records[index];
-
+    cout << **it;
     string confirm;
     cout << "Confirm deletion (Y/N): ";
     if (!getline(cin,confirm)) return;
-
     if (confirm!="Y" && confirm!="y") {
         cout << "Deletion cancelled.\n";
         return;
     }
 
-    delete records[index];
+    MealBatch* removed=*it;
 
-    for (int i=index;i<count-1;i++)
-        records[i]=records[i+1];
+    // Prepare the new list without modifying the original records.
+    vector<MealBatch*> updatedRecords=records;
+    updatedRecords.erase(updatedRecords.begin()+(it-records.begin()));
 
-    records[--count]=nullptr;
-    rewriteFile(records,count);
+    // Rewrite the file first. If this fails, the original list is unchanged.
+    rewriteFile(updatedRecords);
 
+    // Commit the deletion only after the file has been rewritten successfully.
+    records.swap(updatedRecords);
+    delete removed;
+
+    activityLog.addEntry("Deleted batch ID " + to_string(id));
     cout << "Record deleted successfully.\n";
 }
 
+// CA4: Demonstrates the STL list container and its bidirectional iterators.
+void displayUsingSTLList(const vector<MealBatch*>& records) {
+    list<MealBatch*> batchList(records.begin(), records.end());
+
+    // Sort the list by Batch ID without changing the main vector's order.
+    batchList.sort([](const MealBatch* a, const MealBatch* b) {
+        return a->getBatchID() < b->getBatchID();
+    });
+
+    if (batchList.empty()) {
+        cout << "No records available in the STL list.\n";
+        return;
+    }
+
+    cout << "\n===== BATCHES DISPLAYED USING STL LIST =====\n";
+    for (list<MealBatch*>::const_iterator it = batchList.begin();
+         it != batchList.end(); ++it) {
+        cout << **it << '\n';
+    }
+}
+
 int main() {
-    MealBatch* records[MAX_RECORDS]={};
-    int count=0;
+    vector<MealBatch*> records;
+    records.reserve(MAX_RECORDS);
 
-    ifstream check(FILE_NAME.c_str(),ios::binary);
-    bool exists=static_cast<bool>(check);
-    check.close();
+    try {
+        ifstream check(FILE_NAME.c_str(),ios::binary);
+        bool exists=static_cast<bool>(check);
+        check.close();
+        if (exists) loadRecords(records);
+        else migrateCA2(records);
 
-    if (exists)
-        loadRecords(records,count);
-    else
-        migrateCA2(records,count);
-
-    while (true) {
-        int choice=readMenu();
-
-        if (!cin || choice==0) {
-            cout << "Exiting Mid-Day Meal Delivery Tracker.\n";
-            break;
-        }
-
-        switch (choice) {
-            case 1: createRecord(records,count); break;
-            case 2: viewAll(records,count); break;
-            case 3: searchRecord(records,count); break;
-            case 4: printSummary(records,count); break;
-
-            case 5: {
-                int id=readNumber("Enter Batch ID to read: ");
-                if (cin && id>0) readFromFile(id);
+        while (true) {
+            int choice=readMenu();
+            if (!cin || choice==0) {
+                cout << "Exiting Mid-Day Meal Delivery Tracker.\n";
                 break;
             }
-
-            case 6: updateRecord(records,count); break;
-            case 7: deleteRecord(records,count); break;
+            try {
+                switch (choice) {
+                    case 1: createRecord(records); break;
+                    case 2: viewAll(records); break;
+                    case 3: searchRecord(records); break;
+                    case 4: printSummary(records); break;
+                    case 5: {
+                        int id=readNumber("Enter Batch ID to read: ");
+                        if (cin && id>0) readFromFile(id);
+                        break;
+                    }
+                    case 6: updateRecord(records); break;
+                    case 7: deleteRecord(records); break;
+                    case 8: {
+                        sort(records.begin(),records.end(),
+                            [](const MealBatch* a,const MealBatch* b) { return *a < *b; });
+                        rewriteFile(records);
+                        activityLog.addEntry("Sorted batches by shortfall");
+                        cout << "Batches sorted by shortfall (lowest first).\n";
+                        viewAll(records);
+                        break;
+                    }
+                    case 9: {
+                        int threshold=readNumber("Show batches with shortfall greater than: ");
+                        vector<MealBatch*>::const_iterator it;
+                        bool found=false;
+                        for (it=records.begin(); it!=records.end(); ++it) {
+                            if ((*it)->getShortfall()>threshold) {
+                                cout << **it << '\n';
+                                found=true;
+                            }
+                        }
+                        if (!found) cout << "No batches match that shortfall.\n";
+                        break;
+                    }
+                    case 10: activityLog.display("ACTIVITY LOG"); break;
+                    case 11: displayUsingSTLList(records); break;
+                }
+            }
+            catch (const RecordNotFoundException& e) {
+                cerr << "Record error: " << e.what() << '\n';
+            }
+            catch (const TrackerException& e) {
+                cerr << "Tracker error: " << e.what() << '\n';
+            }
+            catch (const exception& e) {
+                cerr << "Unexpected error: " << e.what() << '\n';
+            }
         }
     }
-
-    for (int i=0;i<count;i++) {
-        delete records[i];
-        records[i]=nullptr;
+    catch (const exception& e) {
+        cerr << "Startup error: " << e.what() << '\n';
     }
 
+    for (vector<MealBatch*>::iterator it=records.begin(); it!=records.end(); ++it) {
+        delete *it;
+    }
+    records.clear();
     cout << "All dynamic memory released.\n";
     return 0;
 }
